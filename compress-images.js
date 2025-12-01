@@ -10,19 +10,21 @@ try {
   process.exit(1);
 }
 
-// 压缩配置 - 狠狠压缩的设置
+// 压缩配置 - 极端压缩，目标大小减少2/3（狠狠压缩）
 const COMPRESS_CONFIG = {
-  quality: 30, // 质量设置为30%，大幅压缩
+  quality: 1, // 质量设置为1%，极低质量
   compressionLevel: 9, // 最高压缩级别
   effort: 10, // 最高压缩努力程度
   palette: true, // 使用调色板优化
-  colors: 128, // 限制颜色数量
+  colors: 16, // 进一步限制颜色数量到16色
   dither: 1.0, // 使用抖动
+  adaptiveFiltering: false, // 禁用自适应过滤
+  force: true, // 强制转换
 };
 
-// 要压缩的目录
+// 要压缩的目录 - 从cover文件夹压缩到cover2文件夹
 const COVER_DIR = "./cover";
-const OUTPUT_DIR = "./cover_compressed";
+const OUTPUT_DIR = "./cover2";
 
 // 确保输出目录存在
 if (!fs.existsSync(OUTPUT_DIR)) {
@@ -34,14 +36,26 @@ const files = fs
   .readdirSync(COVER_DIR)
   .filter((file) => file.toLowerCase().endsWith(".png"));
 
-console.log(`找到 ${files.length} 个PNG文件需要压缩`);
+console.log(`找到 ${files.length} 个PNG文件需要进一步压缩`);
 
 // 压缩函数
 async function compressImage(inputPath, outputPath) {
   try {
     const originalStats = fs.statSync(inputPath);
 
+    // 获取图片元数据
+    const metadata = await sharp(inputPath).metadata();
+
+    // 计算新尺寸 - 缩小到原尺寸的50%
+    const newWidth = Math.floor(metadata.width * 0.5);
+    const newHeight = Math.floor(metadata.height * 0.5);
+
     await sharp(inputPath)
+      .resize(newWidth, newHeight, {
+        fit: "inside",
+        withoutEnlargement: true,
+        kernel: sharp.kernel.lanczos3,
+      })
       .png({
         quality: COMPRESS_CONFIG.quality,
         compressionLevel: COMPRESS_CONFIG.compressionLevel,
@@ -63,7 +77,9 @@ async function compressImage(inputPath, outputPath) {
         2
       )}KB → ${(compressedStats.size / 1024).toFixed(
         2
-      )}KB (压缩率: ${reduction}%)`
+      )}KB (压缩率: ${reduction}%) [尺寸: ${metadata.width}x${
+        metadata.height
+      } → ${newWidth}x${newHeight}]`
     );
 
     return {
@@ -79,7 +95,8 @@ async function compressImage(inputPath, outputPath) {
 
 // 主函数
 async function main() {
-  console.log("开始狠狠压缩图片...");
+  console.log("开始进一步压缩图片...");
+  console.log("目标: 文件大小减少2/3");
   console.log("压缩配置:", COMPRESS_CONFIG);
   console.log("---");
 
@@ -124,6 +141,19 @@ async function main() {
     console.log(`平均压缩率: ${avgReduction.toFixed(2)}%`);
     console.log(`最高压缩率: ${maxReduction.toFixed(2)}%`);
     console.log(`最低压缩率: ${minReduction.toFixed(2)}%`);
+
+    // 计算目标达成情况
+    const targetReduction = 66.67; // 2/3 ≈ 66.67%
+    const achievedReduction =
+      ((totalOriginalSize - totalCompressedSize) / totalOriginalSize) * 100;
+    console.log(`目标压缩率: ${targetReduction.toFixed(2)}%`);
+    console.log(`实际压缩率: ${achievedReduction.toFixed(2)}%`);
+
+    if (achievedReduction >= targetReduction) {
+      console.log("✅ 成功达成目标: 文件大小减少超过2/3");
+    } else {
+      console.log("⚠️ 未完全达成目标，可能需要进一步调整压缩参数");
+    }
   }
 }
 
